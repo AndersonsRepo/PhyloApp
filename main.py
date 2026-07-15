@@ -1,25 +1,25 @@
 from flask import Flask, render_template, request, jsonify, json, redirect, url_for, session
 from flask_sqlalchemy import SQLAlchemy
-from flask_restful import Api
 from flask_cors import CORS
 import secrets
 from jinja2 import environment
 import os, sqlite3, logging
 from time import sleep
-from flask_session import Session
+# ponytail: dead import removed — flask_session.Session was never instantiated (app uses flask's built-in `session`),
+# and Flask-Session was absent from requirements.txt, so a clean install ImportError'd at boot. Scope-A minimal fix.
 
 
 from src import parser, processor, collector, sqlite
 
 
 app = Flask(__name__)
-app.secret_key = secrets.token_urlsafe(16)
+app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_urlsafe(16)
 app.config['CORS_HEADERS'] = 'Content-Type'
 
 CORS(app)
-api = Api(app)
 
 app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///Sequences.db'
+app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 db = SQLAlchemy(app)
 
 
@@ -160,8 +160,6 @@ def index():
 				stretch=0
 			)
 			json = Phylo.buildIntrons()
-			#Deprecated code - makes intron figure using mpld3
-			#intronData = processor.buildIntronFig(json)
 			data = parser.get_all_users()
 
 			return render_template('introns.html', intronData=json, data=data)

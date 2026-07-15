@@ -1,10 +1,10 @@
-from Bio.Align.Applications import ClustalOmegaCommandline
 import itertools, os, subprocess, sys, math, dendropy, pprint, ast, uuid, re
-import matplotlib.pyplot as plt, mpld3
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 import pandas as pd
 from randomcolor import RandomColor
 from src import handler
-from ete3 import Tree
 import toytree, toyplot
 from collections import ChainMap
 from Bio import pairwise2, SeqIO
@@ -33,10 +33,13 @@ class PhyloTreeConstruction(object):
         in_file = os.path.join('execs', 'tmp', 'aligned.tmp')
         out_file = os.path.join('execs', 'tmp', 'unrooted_tree.nwk')
 
-        subprocess.call(["./execs/FastTree", "-out", out_file, in_file])
+        subprocess.run(["FastTree", "-out", out_file, in_file], check=True)
 
         rooted_tree = dendropy.Tree.get_from_path(out_file, schema='newick')
-        rooted_tree.reroot_at_midpoint()
+        # Midpoint rooting is degenerate for <3 taxa: dendropy collapses a 2-leaf tree to a
+        # single leaf, which breaks every downstream leaf→accession mapping. Skip it for tiny trees.
+        if len(rooted_tree.leaf_nodes()) >= 3:
+            rooted_tree.reroot_at_midpoint()
         rooted_tree.write_to_path(os.path.join('execs', 'tmp', "rooted_tree.nwk"), schema='newick')
 
         newick_rooted_file = open(os.path.join('execs', 'tmp', "rooted_tree.nwk"), 'r')
@@ -45,7 +48,7 @@ class PhyloTreeConstruction(object):
         # The tree generated sometimes has the [&R] region - if not stripped it will throw error. Try except handles if the [&R] is not generated
         try:
 
-            stripped_tree = read_edit_newick.strip('\[&R\] ')
+            stripped_tree = read_edit_newick.strip(r'\[&R\] ')
             with open(os.path.join('execs', 'tmp', "rooted_tree.nwk"), 'w') as writeStrippedTree:
                 writeStrippedTree.write('')
                 writeStrippedTree.write(stripped_tree)
@@ -76,15 +79,18 @@ class PhyloTreeConstruction(object):
         with open(in_file, 'a') as msaprotein_writeFile:
 
             for i in range(len(protein_description)):
-                descLine = str('>'+self.proteinDescs[i]+'_'+self.commonNames[i])
+                # Label MUST start with the accession: downstream getProteinAccession() (handler.py)
+                # regex-extracts NP_/XP_ accessions FROM the tree leaf labels to re-index DB records.
+                # Modern biopython no longer prefixes record.description with the accession, so prepend it.
+                descLine = str('>'+self.proteinAccessions[i]+'_'+self.proteinDescs[i]+'_'+self.commonNames[i])
                 protein = '\n'+ str(descLine.replace(' ','_')) + '\n' + str(protein_sequence[i])
                 msaprotein_writeFile.write(protein)
                 self.msa.append(str(protein_sequence[i]))
 
-        clustalomega_cline = ClustalOmegaCommandline(cmd=os.path.join('execs', "clustalo-1.2.0"),
-                                                     infile=in_file,
-                                                     outfile=out_file, verbose=True, auto=True, force=True)
-        clustalomega_cline()
+        subprocess.run(
+            ["clustalo", "-i", in_file, "-o", out_file, "--auto", "-v", "--force"],
+            check=True,
+        )
 
         self.MSA = SeqIO.parse(out_file, 'fasta')
         return self.MSA
@@ -96,7 +102,7 @@ class PhyloTreeConstruction(object):
         MSAfilePath = tree.getTreeInputPath()
         unrootedTreePath = tree.getTreeOutputPath()
 
-        subprocess.call(["./execs/FastTree", "-out", MSAfilePath, unrootedTreePath])
+        subprocess.run(["FastTree", "-out", MSAfilePath, unrootedTreePath], check=True)
 
         rootedTree = dendropy.Tree.get_from_path(unrootedTreePath, schema='newick')
 
@@ -131,9 +137,9 @@ class PhyloTreeConstruction(object):
 
         with open(treeObj.getRootedTreePath()) as nwkTreeFile:
             nwkTree = nwkTreeFile.read()
-            dt = Tree(nwkTree)
+            dt = dendropy.Tree.get(data=nwkTree, schema="newick", preserve_underscores=True)
 
-        leafNames = dt.get_leaf_names()
+        leafNames = [leaf.taxon.label for leaf in dt.leaf_node_iter()]
 
         accessionDomains = {proteinAccessions[i]: parentDomains[i] for i in range(len(leafNames))}
 
@@ -190,10 +196,10 @@ class PhyloTreeConstruction(object):
 
         with open(treeObj.getRootedTreePath()) as nwkTreeFile:
             nwkTree = nwkTreeFile.read()
-            t = Tree(nwkTree)
+            t = dendropy.Tree.get(data=nwkTree, schema="newick", preserve_underscores=True)
             nwkTreeFile.close()
 
-        leafNames = t.get_leaf_names()
+        leafNames = [leaf.taxon.label for leaf in t.leaf_node_iter()]
 
         accessionIntrons = {proteinAccessions[i]: [introns[i], exonLengths[i]] for i in range(len(leafNames))}
 
@@ -309,10 +315,10 @@ class PhyloTreeConstruction(object):
 
         with open(treeObj.getRootedTreePath()) as nwkTreeFile:
             nwkTree = nwkTreeFile.read()
-            t = Tree(nwkTree)
+            t = dendropy.Tree.get(data=nwkTree, schema="newick", preserve_underscores=True)
             nwkTreeFile.close()
 
-        leafNames = t.get_leaf_names()
+        leafNames = [leaf.taxon.label for leaf in t.leaf_node_iter()]
 
         GCMotifs = {'Sequences':[]}
 
@@ -548,55 +554,12 @@ class PhyloTreeConstruction(object):
 
         with open(treeObj.getRootedTreePath()) as nwkTreeFile:
             nwkTree = nwkTreeFile.read()
-            t = Tree(nwkTree)
 
 
         os.remove(path='static/images/tree_img.html')
-        rtre = toytree.tree(nwkTree, tree_format=1)
+        rtre = toytree.tree(nwkTree)
         canvas, axes, mark = rtre.draw(width=400, height=300)
         toyplot.html.render(canvas, "static/images/tree_img.html")
-
-def buildIntronFig(json):
-    '''
-
-    :param json: returned json figure from method build introns of PhyloTreeConstruction Class
-    :return: mpld3 object to be displayed on webpage
-    '''
-    # Figure for Displaying Introns
-    df = pd.DataFrame.from_dict(json)
-
-    Seqs = df['Sequences']
-    labels = [Seqs[i]['name'] for i in range(len(Seqs))]
-    yticks = []
-    y = 10
-
-    fig = plt.figure()
-    for i in range(len(Seqs)):
-        xList = []
-        for j in range(len(Seqs[i]['introns'])):
-            x = Seqs[i]['introns'][j]['realLocation']
-            color = Seqs[i]['introns'][j]['background']
-            # print(x,y)
-            plt.scatter(x, y, color=color, zorder=2, linestyle='-')
-            xList.append(x)
-
-        x1 = max(xList)
-        x2 = 0
-        plt.plot([x1, x2], [y, y], linestyle='solid', zorder=1)
-        yticks.append(y)
-        y += 10
-
-    plt.yticks(yticks, labels=labels)
-    plt.tight_layout()
-    mpld3.fig_to_html(fig=fig)
-    mpld3.save_html(fig=fig, fileobj=open('templates/intron.html', 'w'))
-    with open('templates/intron.html', 'r+') as handle:
-        lines = handle.readlines()
-        lines = lines[0].replace('/n', "{%  extends 'records.html' %}")
-        #lines = lines[1].replace('/n', "{% block introns %}")
-        handle.write(lines)
-    mpld3_html = mpld3.fig_to_html(fig=fig)
-    return mpld3_html
 
 def MSA(seq1, seq2, type='global'):
     '''
@@ -610,7 +573,7 @@ def MSA(seq1, seq2, type='global'):
         alignments = pairwise2.align.globalxx(seq1, seq2)
         product = format_alignment(*alignments[0])
 
-        expression = '=\d+'
+        expression = r'=\d+'
         score = re.findall(expression, product)
         score = score[0].strip('=')
 
@@ -620,7 +583,7 @@ def MSA(seq1, seq2, type='global'):
         alignments = pairwise2.align.localxx(seq1, seq2)
         product = format_alignment(*alignments[0])
 
-        expression = '=\d+'
+        expression = r'=\d+'
         score = re.findall(expression, product)
         score = score[0].strip('=')
 

@@ -1,5 +1,5 @@
 from Bio import Entrez
-import subprocess, sqlite3
+import os, subprocess, sqlite3
 from randomcolor import RandomColor
 from time import sleep
 from Bio import SeqIO
@@ -7,6 +7,23 @@ from src import handler
 import uuid
 
 from src import parser
+
+ENTREZ_EMAIL = os.environ.get("ENTREZ_EMAIL", "bdighera@csu.fullerton.edu")
+ENTREZ_API_KEY = os.environ.get("ENTREZ_API_KEY", "4e3f380c489dcaacecf12c2c3483ebe24909")
+Entrez.email = ENTREZ_EMAIL
+Entrez.api_key = ENTREZ_API_KEY
+
+
+def _ncbi_retry(operation):
+    """Run an NCBI operation, retrying transient failures three times."""
+    for attempt in range(4):
+        try:
+            return operation()
+        except Exception:
+            if attempt == 3:
+                raise
+            sleep(2 ** attempt)
+
 
 #This is the main function for coordinating the collection of sequences.
 def collectSeqs(accession):
@@ -100,11 +117,13 @@ class SequenceCollector():
         self.proteinAccession = ''
 
     def collectProteinIDs(self):
-        Entrez.email = 'bdighera@csu.fullerton.edu'
+        Entrez.email = ENTREZ_EMAIL
 
         proteinAccession = self.proteinRecord
-        eSearch = Entrez.esearch(db='protein',term= proteinAccession, rettype='gb', api_key='4e3f380c489dcaacecf12c2c3483ebe24909' )
-        result = Entrez.read(eSearch, validate=False)
+        result = _ncbi_retry(lambda: Entrez.read(
+            Entrez.esearch(db='protein', term=proteinAccession, rettype='gb', api_key=ENTREZ_API_KEY),
+            validate=False,
+        ))
 
         proteinID = result['IdList'][0]
 
@@ -113,11 +132,14 @@ class SequenceCollector():
         return proteinID
 
     def collectCDS(self):
-        Entrez.email = 'bdighera@csu.fullerton.edu'
+        Entrez.email = ENTREZ_EMAIL
 
         proteinID = self.proteinID
 
-        generalEfetch= SeqIO.read(Entrez.efetch(db='protein', id=proteinID, rettype='gb', retmode='text', api_key='4e3f380c489dcaacecf12c2c3483ebe24909'), 'genbank')
+        generalEfetch = _ncbi_retry(lambda: SeqIO.read(
+            Entrez.efetch(db='protein', id=proteinID, rettype='gb', retmode='text', api_key=ENTREZ_API_KEY),
+            'genbank',
+        ))
 
         self.proteinDescription = generalEfetch.description
         self.proteinName = generalEfetch.name
@@ -132,26 +154,39 @@ class SequenceCollector():
         accession, codingRegion = result.split(':')
         startseq, endseq = codingRegion.split('..')
 
-        recordEfetch = SeqIO.read(Entrez.efetch(db='nuccore', id=accession, seq_start=startseq, seq_top=endseq, rettype='fasta', api_key='4e3f380c489dcaacecf12c2c3483ebe24909'), 'fasta')
+        recordEfetch = _ncbi_retry(lambda: SeqIO.read(
+            Entrez.efetch(db='nuccore', id=accession, seq_start=startseq, seq_top=endseq,
+                         rettype='fasta', api_key=ENTREZ_API_KEY),
+            'fasta',
+        ))
 
         return recordEfetch, Taxonomy
 
     def collectGenomicSeq(self):
-        Entrez.email = 'bdighera@csu.fullerton.edu'
+        Entrez.email = ENTREZ_EMAIL
         try:
 
             proteinID = self.proteinID
 
-            elinkResult = Entrez.read(Entrez.elink(db='gene', dbfrom='protein', id=proteinID, api_key='4e3f380c489dcaacecf12c2c3483ebe24909'))
+            elinkResult = _ncbi_retry(lambda: Entrez.read(
+                Entrez.elink(db='gene', dbfrom='protein', id=proteinID, api_key=ENTREZ_API_KEY)
+            ))
             geneID = elinkResult[0]['LinkSetDb'][0]['Link'][0]['Id']
 
-            generalEfetch= Entrez.read(Entrez.efetch(db='gene', id=geneID, rettype='fasta', retmode='xml', api_key='4e3f380c489dcaacecf12c2c3483ebe24909'), validate=False)
+            generalEfetch = _ncbi_retry(lambda: Entrez.read(
+                Entrez.efetch(db='gene', id=geneID, rettype='fasta', retmode='xml', api_key=ENTREZ_API_KEY),
+                validate=False,
+            ))
 
             accession = generalEfetch[0]['Entrezgene_locus'][0]['Gene-commentary_accession'] + '.' + generalEfetch[0]['Entrezgene_locus'][0]['Gene-commentary_version']
             startseq = generalEfetch[0]['Entrezgene_locus'][0]['Gene-commentary_seqs'][0]['Seq-loc_int']['Seq-interval']['Seq-interval_from']
             endseq = generalEfetch[0]['Entrezgene_locus'][0]['Gene-commentary_seqs'][0]['Seq-loc_int']['Seq-interval']['Seq-interval_to']
 
-            genomeEfetch = SeqIO.read(Entrez.efetch(db='nuccore', id=accession, seq_start=int(startseq), seq_stop=int(endseq), rettype='fasta', api_key='4e3f380c489dcaacecf12c2c3483ebe24909'),'fasta')
+            genomeEfetch = _ncbi_retry(lambda: SeqIO.read(
+                Entrez.efetch(db='nuccore', id=accession, seq_start=int(startseq), seq_stop=int(endseq),
+                             rettype='fasta', api_key=ENTREZ_API_KEY),
+                'fasta',
+            ))
 
         except KeyError:
             print('Old Loci Detected... Scanning for updated loci')
@@ -164,9 +199,11 @@ class SequenceCollector():
             endseq = generalEfetch[0]['Entrezgene_locus'][uli]['Gene-commentary_seqs'][0]['Seq-loc_int']['Seq-interval'][
                 'Seq-interval_to']
 
-            genomeEfetch = SeqIO.read(
-                Entrez.efetch(db='nuccore', id=accession, seq_start=int(startseq), seq_stop=int(endseq), rettype='fasta',
-                              api_key='4e3f380c489dcaacecf12c2c3483ebe24909'), 'fasta')
+            genomeEfetch = _ncbi_retry(lambda: SeqIO.read(
+                Entrez.efetch(db='nuccore', id=accession, seq_start=int(startseq), seq_stop=int(endseq),
+                             rettype='fasta', api_key=ENTREZ_API_KEY),
+                'fasta',
+            ))
 
             return genomeEfetch, geneID
 
@@ -192,21 +229,35 @@ class SequenceCollector():
         IntronCalculatorExec = I.getSpideyPath()
 
 
-        intronProcessoutput = subprocess.Popen([IntronCalculatorExec,
-                                           "-i", GenomicfilePath,
-                                           "-m", CDSfilePath,
-                                           "-p", "1"], stdout=subprocess.PIPE)
-        return I.spideyOutputParser(intronProcessoutput.stdout.readlines())
+        if not os.path.isfile(IntronCalculatorExec) or not os.access(IntronCalculatorExec, os.X_OK):
+            print("Spidey is unavailable; intron collection skipped")
+            return 'NONE', 'NONE'
+
+        try:
+            intronProcessoutput = subprocess.run(
+                [IntronCalculatorExec, "-i", GenomicfilePath, "-m", CDSfilePath, "-p", "1"],
+                stdout=subprocess.PIPE,
+                check=True,
+            )
+        except (OSError, subprocess.SubprocessError) as error:
+            print("Spidey could not run; intron collection skipped: %s" % error)
+            return 'NONE', 'NONE'
+
+        return I.spideyOutputParser(intronProcessoutput.stdout.splitlines(keepends=True))
         #Testing code for non linux based systems:
         #fakeInput = [b'--SPIDEY version 1.40--\n', b'Genomic: lcl|NC_034579.1:73834601-73844531 Mus caroli chromosome 10, CAROLI_EIJ_v1.1, whole genome shotgun sequence, 9931 bp\n', b'mRNA: lcl|XM_021174341.1:283-3039 PREDICTED: Mus caroli polypyrimidine tract binding protein 1 (Ptbp1), transcript variant X1, mRNA, 2757 bp\n', b'Strand: plus\n', b'Number of exons: 13\n', b'Exon 1: 2049-2087 (gen)  1-39 (mRNA)  id 89.7% mismatches 0 gaps 0  splice site (d  a): 1  0\n', b'Exon 2: 4302-4374 (gen)  40-112 (mRNA)  id 100.0% mismatches 0 gaps 0  splice site (d  a): 1  1\n', b'Exon 3: 4522-4841 (gen)  113-432 (mRNA)  id 100.0% mismatches 0 gaps 0  splice site (d  a): 1  1\n', b'Exon 4: 4923-5093 (gen)  433-603 (mRNA)  id 100.0% mismatches 0 gaps 0  splice site (d  a): 1  1\n', b'Exon 5: 5180-5290 (gen)  604-714 (mRNA)  id 100.0% mismatches 0 gaps 0  splice site (d  a): 1  1\n', b'Exon 6: 5359-5533 (gen)  715-889 (mRNA)  id 100.0% mismatches 0 gaps 0  splice site (d  a): 1  1\n', b'Exon 7: 5695-5772 (gen)  890-967 (mRNA)  id 100.0% mismatches 0 gaps 0  splice site (d  a): 1  1\n', b'Exon 8: 6404-6549 (gen)  968-1113 (mRNA)  id 100.0% mismatches 0 gaps 0  splice site (d  a): 1  1\n', b'Exon 9: 7588-7621 (gen)  1114-1147 (mRNA)  id 100.0% mismatches 0 gaps 0  splice site (d  a): 1  1\n', b'Exon 10: 8023-8115 (gen)  1148-1240 (mRNA)  id 100.0% mismatches 0 gaps 0  splice site (d  a): 1  1\n', b'Exon 11: 8226-8442 (gen)  1241-1457 (mRNA)  id 100.0% mismatches 0 gaps 0  splice site (d  a): 1  1\n', b'Exon 12: 8551-8628 (gen)  1458-1535 (mRNA)  id 100.0% mismatches 0 gaps 0  splice site (d  a): 1  1\n', b'Exon 13: 8711-9931 (gen)  1536-2756 (mRNA)  id 100.0% mismatches 0 gaps 0  splice site (d  a): 0  1\n', b'Number of splice sites: 12\n', b'mRNA coverage: 99%\n', b'overall percent identity: 99.9%\n', b'Missing mRNA ends: right  -- may fall off end\n', b'\n']
         #return I.spideyOutputParser(fakeInput)
 
     def collectProteinDomains(self):
-        Entrez.email ='bdighera@csu.fullerton.edu'
+        Entrez.email = ENTREZ_EMAIL
 
         proteinAccession = self.proteinAccession
 
-        e_fetch = SeqIO.parse(Entrez.efetch(db='protein', id=proteinAccession, retmax=1000, rettype='gb', retmode='fasta',api_key='4e3f380c489dcaacecf12c2c3483ebe24909'), 'gb')
+        e_fetch = _ncbi_retry(lambda: list(SeqIO.parse(
+            Entrez.efetch(db='protein', id=proteinAccession, retmax=1000, rettype='gb', retmode='fasta',
+                         api_key=ENTREZ_API_KEY),
+            'gb',
+        )))
 
         resultFeatures = [result.features for result in e_fetch][0]
 
@@ -228,14 +279,15 @@ class SequenceCollector():
 
         try:
 
-            elinkResult = Entrez.read(
-                Entrez.elink(db='taxonomy', dbfrom='protein', id=id,
-                             api_key='4e3f380c489dcaacecf12c2c3483ebe24909'))
+            elinkResult = _ncbi_retry(lambda: Entrez.read(
+                Entrez.elink(db='taxonomy', dbfrom='protein', id=id, api_key=ENTREZ_API_KEY)
+            ))
 
             tax_id = elinkResult[0]['LinkSetDb'][0]['Link'][0]['Id']
 
-            taxonomy = Entrez.read(
-                Entrez.efetch(db='taxonomy', id=tax_id, api_key='4e3f380c489dcaacecf12c2c3483ebe24909'))
+            taxonomy = _ncbi_retry(lambda: Entrez.read(
+                Entrez.efetch(db='taxonomy', id=tax_id, api_key=ENTREZ_API_KEY)
+            ))
 
             GenBankCommonName = taxonomy[0]['OtherNames']['GenbankCommonName']
             return GenBankCommonName
@@ -283,7 +335,7 @@ class GenomicContext():
 
     # Collects the genomic context of the parent protein
     def fetchRecord(self):
-        Entrez.email = 'bdighera@csu.fullerton.edu'
+        Entrez.email = ENTREZ_EMAIL
 
         geneRecord = self.geneRecord
 
@@ -297,13 +349,11 @@ class GenomicContext():
 
         # Begins the efetch call to acquire all the neighboring genes of the gene of interest (genomic context efetch call)
 
-        GCfetch= Entrez.read(Entrez.efetch(db="nuccore",
-                                                           id=accession,
-                                                           seq_start=startseq,
-                                                           seq_stop=endseq,
-                                                           rettype='gb',
-                                                           retmode='xml', validate=False,
-                                                           api_key='4e3f380c489dcaacecf12c2c3483ebe24909'))
+        GCfetch = _ncbi_retry(lambda: Entrez.read(
+            Entrez.efetch(db="nuccore", id=accession, seq_start=startseq, seq_stop=endseq,
+                         rettype='gb', retmode='xml', api_key=ENTREZ_API_KEY),
+            validate=False,
+        ))
 
         return GCfetch
 
@@ -418,9 +468,11 @@ class GenomicContext():
         Complete_Domains = []
         domainNameList = []
 
-        e_fetch = SeqIO.parse(
+        e_fetch = _ncbi_retry(lambda: list(SeqIO.parse(
             Entrez.efetch(db='protein', id="%s" % gc_accession, retmax=1000, rettype='gb', retmode='fasta',
-                          api_key='4e3f380c489dcaacecf12c2c3483ebe24909'), 'gb')
+                         api_key=ENTREZ_API_KEY),
+            'gb',
+        )))
 
         for seq_record in e_fetch:
             domain_list = {}
@@ -558,6 +610,5 @@ class SQliteRecordInput():
             pass
         self.conn.commit()
         self.conn.close()
-
 
 

@@ -191,6 +191,6 @@ def get_all_users():
 
 def accessionExtractor(search):
 
-    p = re.compile('[NX]P_\d+.\d')
+    p = re.compile(r'[NX]P_\d+.\d')
     accessionList = p.findall(str(search))
     return accessionList

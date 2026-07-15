@@ -1,0 +1,9 @@
+.git
+__pycache__
+*.pyc
+PhyloEnv
+venv
+.venv
+execs/tmp/*.tmp
+*.pdf
+SPEC.md

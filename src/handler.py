@@ -77,7 +77,7 @@ class MSAfileHandler():
         pass
 
     def getClustaloExecPath(self):
-        return os.path.join('execs', "clustalo-1.2.0")
+        return "clustalo"
       
     def msa_FileCorrection(self):
 
@@ -87,8 +87,8 @@ class MSAfileHandler():
         path = os.path.join('execs', 'tmp', 'aligned.tmp')
         msa_input_file = SeqIO.parse(path, 'fasta')
 
-        genus_species_pattern = re.compile('\[\w+ \w+\]')
-        accession_pattern = re.compile('[XNP_]+\d*.\d')
+        genus_species_pattern = re.compile(r'\[\w+ \w+\]')
+        accession_pattern = re.compile(r'[XNP_]+\d*.\d')
 
         sequence_list = []
 
@@ -128,7 +128,7 @@ class treeOBjFileHandler():
         :input: list of protein descriptions ie. [NP_005338.1_HSPA5_Homo_sapians, etc.]
         :return:list of protein accessions ie. [NP_005338.1, etc. ]
         '''
-        accession_pattern = re.compile('[XN][P][_ ]\d+.\d')
+        accession_pattern = re.compile(r'[XN][P][_ ]\d+.\d')
 
         recordList = descriptionRecords
         accessionList = []
@@ -377,7 +377,7 @@ class ImageProcessingHandler():
         accession_list = []
         for accession_description in accession_description_list:
             np_xp_pattern = re.compile('N[P]|X[P]')
-            digits_pattern = re.compile('\d+.\d')
+            digits_pattern = re.compile(r'\d+.\d')
 
             np_xp_search_obj = re.search(np_xp_pattern, accession_description)
             digits_search_obj = re.search(digits_pattern, accession_description)
@@ -392,6 +392,5 @@ class ImageProcessingHandler():
 
     def intronHomogenizer(self, exonLocation):
         pass
-
 
 
