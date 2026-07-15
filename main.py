@@ -18,6 +18,18 @@ app.config['CORS_HEADERS'] = 'Content-Type'
 
 CORS(app)
 
+
+@app.errorhandler(processor.InsufficientSequencesError)
+def _handle_insufficient_sequences(e):
+	# Friendly message for the <2-orthologs guard ONLY. Real ValueErrors from the collection
+	# pipeline are intentionally left to surface as genuine 500s, not masked as success.
+	return (
+		"<div style='font-family:sans-serif;padding:2rem'>"
+		"<h3>Can&rsquo;t build that yet</h3><p>%s</p>"
+		"<p><a href='/'>&larr; back to records</a></p></div>" % str(e)
+	), 200
+
+
 app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///Sequences.db'
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 db = SQLAlchemy(app)
@@ -52,7 +64,10 @@ def DeleteRow():
 	if request.method == 'DELETE' :
 		for id in request.args['delete']:
 			parser.deleteRow(id)
-	
+	# Real deletion happens via POST / (action=Delete); this legacy route is unreachable,
+	# but return a redirect so it can never fall through to a None-response 500.
+	return redirect(url_for('index'))
+
 
 @app.route('/InitialFigure', methods=['GET', 'POST'])
 #TODO: Update the name of this to reflect collection of sequences.
@@ -316,7 +331,9 @@ def index():
 
 @app.route('/msa', methods=['POST', 'GET'])
 def msa():
-	pass
+	# Original left this unimplemented ('pass' -> None -> 500). The MSA "compare two motifs"
+	# feature was never built; redirect back to records instead of crashing.
+	return redirect(url_for('index'))
 
 @app.errorhandler(500)
 def server_error(e):

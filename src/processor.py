@@ -10,6 +10,13 @@ from collections import ChainMap
 from Bio import pairwise2, SeqIO
 from Bio.pairwise2 import format_alignment
 
+
+class InsufficientSequencesError(Exception):
+    """Raised when a display/alignment is requested with <2 orthologs. Handled by
+    main.py as a friendly message — deliberately NOT a bare ValueError so real
+    ValueErrors from the collection pipeline still surface as genuine 500s."""
+
+
 class PhyloTreeConstruction(object):
 
     def __init__(self, proteinAccession, proteinSeq,proteinDescription, GenomicContext, ParentDomains, Introns, ExonLenghts,
@@ -86,6 +93,14 @@ class PhyloTreeConstruction(object):
                 protein = '\n'+ str(descLine.replace(' ','_')) + '\n' + str(protein_sequence[i])
                 msaprotein_writeFile.write(protein)
                 self.msa.append(str(protein_sequence[i]))
+
+        # ponytail: clustalo exit-1 "1 sequence, nothing to align" surfaced as a raw 500.
+        # An alignment/tree is meaningless with <2 taxa -> raise a clear message the route
+        # turns into friendly UI text instead of an internal error.
+        if len(self.msa) < 2:
+            raise InsufficientSequencesError(
+                "Select at least 2 orthologs — an alignment/tree needs 2+ sequences "
+                "(you selected %d)." % len(self.msa))
 
         subprocess.run(
             ["clustalo", "-i", in_file, "-o", out_file, "--auto", "-v", "--force"],
@@ -556,7 +571,8 @@ class PhyloTreeConstruction(object):
             nwkTree = nwkTreeFile.read()
 
 
-        os.remove(path='static/images/tree_img.html')
+        if os.path.exists('static/images/tree_img.html'):
+            os.remove('static/images/tree_img.html')
         rtre = toytree.tree(nwkTree)
         canvas, axes, mark = rtre.draw(width=400, height=300)
         toyplot.html.render(canvas, "static/images/tree_img.html")

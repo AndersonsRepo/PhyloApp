@@ -65,8 +65,29 @@
         theFormItself.style.display = 'none';
         var loading = 
             document.getElementById('loading');  
-        loading.style.display = 'block';          
+        loading.style.display = 'block';
     }
+</script>
+<script>
+  // After a display submit, Flask re-renders the whole page and the Inputs tab (#home1)
+  // is hardcoded active — so the result (which DID render into its own tab pane) is hidden
+  // and it looks like you were bounced back to Inputs. Detect the pane that actually got
+  // display content and switch to it. No-op on a normal page load (nothing rendered).
+  document.addEventListener('DOMContentLoaded', function () {
+    var navMap = { genomics: 'genomic', introns: 'intron', domain: 'domains', trees: 'tree', MSAs: 'MSA' };
+    var panes = ['genomics', 'introns', 'domain', 'trees', 'MSAs'];
+    for (var i = 0; i < panes.length; i++) {
+      var pane = document.getElementById(panes[i]);
+      if (pane && pane.querySelector('#sequenceTable, #mainDiv, #demo, #msa_subset, iframe')) {
+        document.querySelectorAll('#clothingnavcontent1 > .tab-pane').forEach(function (p) { p.classList.remove('show', 'active'); });
+        pane.classList.add('show', 'active');
+        document.querySelectorAll('#clothingnav1 .active').forEach(function (a) { a.classList.remove('active'); });
+        var nav = document.getElementById(navMap[panes[i]]);
+        if (nav) { nav.classList.add('active'); var li = nav.closest('li'); if (li) li.classList.add('active'); }
+        break;
+      }
+    }
+  });
 </script>
   </body>
 

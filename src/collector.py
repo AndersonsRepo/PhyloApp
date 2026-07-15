@@ -155,7 +155,7 @@ class SequenceCollector():
         startseq, endseq = codingRegion.split('..')
 
         recordEfetch = _ncbi_retry(lambda: SeqIO.read(
-            Entrez.efetch(db='nuccore', id=accession, seq_start=startseq, seq_top=endseq,
+            Entrez.efetch(db='nuccore', id=accession, seq_start=startseq, seq_stop=endseq,
                          rettype='fasta', api_key=ENTREZ_API_KEY),
             'fasta',
         ))
@@ -341,10 +341,12 @@ class GenomicContext():
 
         #Gets gene accession number
         accession = str(geneRecord.description.split(':')[0])
-        # gene coords look like "NC_000017.11:7668420-7687489 ..." -> "7668420-7687489"
+        # gene coords look like "NC_000017.11:7668420-7687489 ..." -> "7668420-7687489".
+        # Minus-strand ranged fetches can prefix a 'c' (complement) and invert the order, so
+        # strip it and take min/max rather than assuming start<end.
         coords = geneRecord.description.split(' ')[0].split(':')[1]
-        gene_start = int(coords.split('-')[0])
-        gene_end = int(coords.split('-')[1])
+        _pts = [int(p) for p in coords.replace('c', '').split('-') if p]
+        gene_start, gene_end = min(_pts), max(_pts)
         # ponytail: expand the fetch window by kbps up/downstream so neighboring genes are
         # included (genomic context). The old code copied gene_start into endseq -> a 1-base
         # window -> NCBI returned no neighbors -> genomicContext was always []. Fixes that.
@@ -379,10 +381,12 @@ class GenomicContext():
         protein_accession_dict = {}
         i = -1
 
+        seq_dict = {}
         for gb_gene in gb_fetch['GBSeq_feature-table']:
 
             if gb_gene['GBFeature_key'] == 'CDS':
                 name = ''
+                transcription = ''
                 for protein_info in gb_gene['GBFeature_quals']:
 
                     if protein_info['GBQualifier_name'] == 'gene':
@@ -393,12 +397,14 @@ class GenomicContext():
 
                         protein_accession_dict[name] = protein_accession
 
-        for gb_gene in gb_fetch['GBSeq_feature-table']:
-            for gb_info in gb_gene['GBFeature_quals']:
-                if gb_info['GBQualifier_name'] == 'transcription':
-                    if protein_accession_dict[name]:
-                        seq = list(gb_info.values())[1]
-                        seq_list.append(seq)
+                    if protein_info['GBQualifier_name'] == 'transcription':
+                        transcription = protein_info['GBQualifier_value']
+
+                # ponytail: key each neighbor's transcript by its OWN gene name. The old second
+                # loop appended seqs in feature-table order keyed off a stale `name`, so every
+                # neighbor got associated with the wrong nucleotide sequence.
+                if name:
+                    seq_dict[name] = transcription
 
         for gb_gene in gb_fetch['GBSeq_feature-table']:
 
@@ -458,9 +464,9 @@ class GenomicContext():
                     'gene_end_seq':gene_end_list[i],
                     'coding_direction':gene_direction_list[i],
                     'protein_accession':protein_accession_dict[gene_name_list[i]],
-                    'domain': list(completeDomains[0].values())[0] if completeDomains else None,
+                    'domain': list(completeDomains[0].values())[0] if completeDomains else [],
                     'gene_id':gene_id_list[i] if i < len(gene_id_list) else None,
-                    'seq':seq_list[i] if i < len(seq_list) else ''
+                    'seq': seq_dict.get(gene_name_list[i], '')
                 })
             except (IndexError, KeyError) as e:
                 # ponytail: skip a neighbor with incomplete data rather than let it bubble to

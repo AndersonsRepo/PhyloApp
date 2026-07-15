@@ -31,12 +31,19 @@ class IntronFileHandler():
     def spideyOutputParser(self, rawSpideyOutput):
 
         throwaway_lines = rawSpideyOutput[3:]
-        number_of_introns = throwaway_lines[1].split()[3]
-        introns = throwaway_lines[2:2 + int(number_of_introns)]
+        # Native spidey can emit a shorter / "no alignment" block; bail cleanly here rather
+        # than IndexError/ValueError-aborting the whole ortholog via collectSeqs' outer except.
+        if len(throwaway_lines) < 2 or len(throwaway_lines[1].split()) < 4:
+            return 'NONE', 'NONE'
+        try:
+            number_of_introns = int(throwaway_lines[1].split()[3])
+        except (ValueError, TypeError):
+            return 'NONE', 'NONE'
+        introns = throwaway_lines[2:2 + number_of_introns]
         intronPhases = []
         exonLengths = []
 
-        if int(number_of_introns) > 1:
+        if number_of_introns > 1:
 
             for exon_bit in introns[:-1]:
 
