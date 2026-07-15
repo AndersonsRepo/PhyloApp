@@ -341,11 +341,15 @@ class GenomicContext():
 
         #Gets gene accession number
         accession = str(geneRecord.description.split(':')[0])
-        #Gets the start sequence of the gene and moves 50k basepairs upstream
-        startseq = int(geneRecord.description.split(' ')[0].split(':')[1].split('-')[0])
-
-        #Gets the end sequence of the gene and moves 50k basepairs downstream
-        endseq = int(geneRecord.description.split(' ')[0].split(':')[1].split('-')[0])
+        # gene coords look like "NC_000017.11:7668420-7687489 ..." -> "7668420-7687489"
+        coords = geneRecord.description.split(' ')[0].split(':')[1]
+        gene_start = int(coords.split('-')[0])
+        gene_end = int(coords.split('-')[1])
+        # ponytail: expand the fetch window by kbps up/downstream so neighboring genes are
+        # included (genomic context). The old code copied gene_start into endseq -> a 1-base
+        # window -> NCBI returned no neighbors -> genomicContext was always []. Fixes that.
+        startseq = max(1, gene_start - self.kbps)
+        endseq = gene_end + self.kbps
 
         # Begins the efetch call to acquire all the neighboring genes of the gene of interest (genomic context efetch call)
 
@@ -445,20 +449,24 @@ class GenomicContext():
         GC_List = []
         GC = GenomicContext(self.geneRecord)
         for i in range(len(gene_name_list)):
+            try:
+                completeDomains, domain = GC.fetchDomains(protein_accession_dict[gene_name_list[i]])
 
-            completeDomains, domain = GC.fetchDomains(protein_accession_dict[gene_name_list[i]])
-
-            GC_List.append({
-                'gene_name':gene_name_list[i],
-                'gene_start_seq':gene_start_list[i],
-                'gene_end_seq':gene_end_list[i],
-                'coding_direction':gene_direction_list[i],
-                'protein_accession':protein_accession_dict[gene_name_list[i]],
-                'domain': list(completeDomains[0].values())[0],
-                'gene_id':gene_id_list[i],
-                'seq':seq_list[i]
-
-            })
+                GC_List.append({
+                    'gene_name':gene_name_list[i],
+                    'gene_start_seq':gene_start_list[i],
+                    'gene_end_seq':gene_end_list[i],
+                    'coding_direction':gene_direction_list[i],
+                    'protein_accession':protein_accession_dict[gene_name_list[i]],
+                    'domain': list(completeDomains[0].values())[0] if completeDomains else None,
+                    'gene_id':gene_id_list[i] if i < len(gene_id_list) else None,
+                    'seq':seq_list[i] if i < len(seq_list) else ''
+                })
+            except (IndexError, KeyError) as e:
+                # ponytail: skip a neighbor with incomplete data rather than let it bubble to
+                # collectSeqs' outer `except IndexError`, which would drop the whole ortholog.
+                print("GC neighbor %s skipped: %s" % (gene_name_list[i], e))
+                continue
 
         return GC_List
 

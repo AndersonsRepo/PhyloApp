@@ -1,4 +1,4 @@
-import os, re, math
+import os, re, math, shutil
 from Bio import SeqIO
 
 class IntronFileHandler():
@@ -13,7 +13,10 @@ class IntronFileHandler():
         return os.path.join('execs', 'tmp', 'Genomic.tmp')
 
     def getSpideyPath(self):
-        return os.path.join(os.path.join('execs', 'spidey.linux.64'))
+        # ponytail: prefer the OS-native spidey (Debian ncbi-tools-bin ships an arm64 build at
+        # /usr/bin/spidey) over the bundled amd64 execs/spidey.linux.64, which throws Exec format
+        # error on arm64 -> introns silently degraded to NONE. Falls back to the bundle if absent.
+        return shutil.which('spidey') or os.path.join('execs', 'spidey.linux.64')
 
     def clearPreviousInput(self, path):
         with open(path, 'w') as fileHandler:
