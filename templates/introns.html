@@ -1,23 +1,13 @@
 {% extends 'records.html' %}
 {% block introns %}
-<head>
-<style>
-  .sequenceNameStyle {
-    display: inline-block;
-   }
-  .sequenceCanvasStyle {
-    display: inline-block;
-  }
-</style>
-<script src="../static/jquery-3.6.0.min.js"></script>
-<script src="../static/intron.js"></script>
-</head>
-<body>
-<div id="demo">
-  <h1>Phylogenetic Data Visualization</h1>
-</div>
-<table id="sequenceTable">
-</table>
-<script>sequenceData({{ intronData | tojson }})</script>
-</body>
+    <script src="../static/intron.js"></script>
+    <div id="demo">
+      <h1>Intron Structure</h1>
+      <h2>Intron positions along each protein, phase-colored &mdash; conserved positions line up across orthologs.</h2>
+    </div>
+    <div id="mainDiv"><table id="sequenceTable"></table></div>
+    <div style="overflow:hidden; margin-top:22px;">
+      <div style="float:left;"><h2>Intron phase</h2><table id="legend"></table></div>
+    </div>
+    <script>sequenceData({{ intronData | tojson }})</script>
 {% endblock %}

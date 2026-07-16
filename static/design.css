@@ -462,6 +462,19 @@ input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px;
 #geneLegend input[type="color"]::-webkit-color-swatch,
 #legend input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 3px; }
 
+/* --- phylogenetic tree (inlined toyplot SVG, framed) --------------------- */
+.tree-wrap { display: flex; justify-content: center; padding: 20px; overflow-x: auto; }
+.tree-wrap svg { max-width: 100%; height: auto; }
+.tree-wrap .toyplot-canvas-Canvas text { font-family: var(--mono) !important; fill: var(--text) !important; }
+
+/* --- MSA (multiple sequence alignment) ----------------------------------- */
+#msa_subset, .msaContainer { line-height: 1.5; }
+.msa {
+  width: 1.05em; height: 1.35em; text-align: center;
+  border-radius: 2px; margin: 0; font-weight: 600;
+}
+.msa.gap { background: transparent !important; color: var(--border-strong); font-weight: 400; }
+
 /* --- custom scrollbar for the horizontal track --------------------------- */
 #mainDiv::-webkit-scrollbar { height: 10px; }
 #mainDiv::-webkit-scrollbar-track { background: transparent; }

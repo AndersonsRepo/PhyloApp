@@ -1,24 +1,10 @@
 {% extends 'records.html' %}
 {% block tree %}
-<body>
-<div id="demo">
-  <h1>Phylogenetic Data Visualization</h1>
-</div>
-<table id="sequenceTable">
-</table>
-
-{#<img src="static/images/tree_img.html"/>#}
-
-{#<svg id="tree" height="500" width="500"#}
-{#     xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" >#}
-{#  <image x="0" y="0" height="500" width="500"  xlink:href="static/images/tree_img.html" />#}
-{#</svg>#}
-
-
-
-<div>
-    <iframe src="../static/images/tree_img.html"></iframe>
-</div>
-
-</body>
+    <div id="demo">
+      <h1>Phylogenetic Tree</h1>
+      <h2>Maximum-likelihood tree (FastTree), midpoint-rooted &mdash; one leaf per ortholog.</h2>
+    </div>
+    <div id="mainDiv" class="tree-wrap">
+      {% if treeSvg %}{{ treeSvg | safe }}{% else %}<p style="color:var(--muted);padding:20px;">Select 2+ orthologs and rerun to build the tree.</p>{% endif %}
+    </div>
 {% endblock %}

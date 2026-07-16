@@ -259,7 +259,12 @@ def index():
 			#TODO: Need to figure out why the image is not regenerating, maybe need to figure out how to drop it in dynamically?
 			Phylo.buildTree()
 			data = parser.get_all_users()
-			return render_template('tree.html', data=data)
+			try:
+				with open(os.path.join('static', 'images', 'tree_img.html')) as _tf:
+					tree_svg = _tf.read()
+			except OSError:
+				tree_svg = ''
+			return render_template('tree.html', data=data, treeSvg=tree_svg)
 		elif runtype == 'MSA':
 			args = seqs
 
