@@ -22,6 +22,13 @@ var selectedMotifs = [];
 var colorStack = ['yellow', 'green'];
 var highlightedMotifs = 0;
 
+// ponytail: one designed accessible palette (Okabe-Ito + Paul Tol qualitative) replaces the
+// server's per-domain rainbow. Assigned by legend order, stable per domain name. 16 distinct
+// hues before it has to cycle — the p53 set alone has 20+ domains, so distinctness matters.
+var PALETTE = ['#0072B2', '#E69F00', '#009E73', '#CC79A7', '#56B4E9', '#D55E00', '#8C6BB1', '#117733',
+               '#AA4499', '#44AA99', '#DDCC77', '#882255', '#6699CC', '#999933', '#661100', '#EE99AA'];
+var GENE_TOP = 7, GENE_H = 36, GENE_PAD = 3, GENE_ARROW = 15;
+
 var newData;
 
 function postSequences() {
@@ -120,15 +127,18 @@ class Domain {
 
 	addColor(){
 		let fullId = [this.sequenceId, this.motifId, this.domainId];
+		var resolved;
 		if(domains.includes(this.name, 0)) {
 			var thing = legend.find( ({name}) => name === this.name);
 			thing.addMotifId(fullId);
-      this.color = thing.color;
-      newData.Sequences[this.sequenceId].motifs[this.motifId].domains[this.domainId].color = thing.color;
+			resolved = thing.color;
 		} else {
-			let newDomain = new DomainColor(this.name, this.color, fullId);
+			resolved = PALETTE[legend.length % PALETTE.length];
+			let newDomain = new DomainColor(this.name, resolved, fullId);
 			newDomain.addToLegend();
 		}
+		this.color = resolved;
+		newData.Sequences[this.sequenceId].motifs[this.motifId].domains[this.domainId].color = resolved;
 	}
 }
 
@@ -153,38 +163,42 @@ class Sequence {
 
   addOptions(){
     this.optionsCell = this.sequenceRow.insertCell();
-	  
+    this.optionsCell.className = "gc-options";
+
     let sequenceNameDiv = document.createElement("div");
     let sequenceNameText = document.createElement("h3");
-	  sequenceNameText.innerHTML += this.sequenceName;
-    sequenceNameText.style.marginBottom = "0px";
+    sequenceNameText.className = "gc-accession";
+    sequenceNameText.innerHTML += this.sequenceName;
     sequenceNameDiv.appendChild(sequenceNameText);
 
     let optionsDiv = document.createElement("div");
-	  let reverseDiv = document.createElement("div");
+    optionsDiv.className = "gc-toggles";
+    let uid = this.sequenceName.replace(/[^A-Za-z0-9_]/g, "_");
+
+    let reverseDiv = document.createElement("label");
+    reverseDiv.className = "gc-toggle";
     let reverseInput = document.createElement("input");
-	  reverseInput.type = "checkbox";
-	  reverseInput.addEventListener('change', onClickReverse);
-	  reverseInput.name = this.sequenceName;
-    let reverseText = document.createElement("label");
+    reverseInput.type = "checkbox";
+    reverseInput.addEventListener('change', onClickReverse);
+    reverseInput.name = this.sequenceName;
+    let reverseText = document.createElement("span");
     reverseText.textContent = "Reverse";
     reverseDiv.appendChild(reverseInput);
     reverseDiv.appendChild(reverseText);
 
-    let deleteDiv = document.createElement("div");
+    let deleteDiv = document.createElement("label");
+    deleteDiv.className = "gc-toggle";
     let deleteInput = document.createElement("input");
     deleteInput.type = "checkbox";
     deleteInput.name = this.sequenceName;
     deleteInput.addEventListener('change', onClickDelete);
-    let deleteText = document.createElement("label");
+    let deleteText = document.createElement("span");
     deleteText.textContent = "Delete";
     deleteDiv.appendChild(deleteInput);
     deleteDiv.appendChild(deleteText);
-    deleteDiv.style.width="50%";
-    reverseDiv.style.width="50%";
+
     optionsDiv.appendChild(reverseDiv);
     optionsDiv.appendChild(deleteDiv);
-    optionsDiv.style.display="flex";
 
     this.optionsCell.appendChild(sequenceNameDiv);
     this.optionsCell.appendChild(optionsDiv);
@@ -205,79 +219,82 @@ class Sequence {
   }
 }
 
-function addDomain(ctx, domain, motifName, sequenceId, motifId, domainId, domainLength) {
-	let start = domainId * domainLength;
-
+function registerDomain(domain, sequenceId, motifId, domainId) {
 	var newDomain = new Domain(domain, sequenceId, motifId, domainId);
 	newDomain.addColor();
+	domain.color = newDomain.color;   // reflect resolved palette color onto the source object drawGene reads
 	allDomains.push(newDomain);
 	domainCount += 1;
-  
-	ctx.fillStyle = newDomain.color;
-  ctx.fillRect(start + domainStart, domainTop, domainLength, domainHeight);
-  return newDomain;
+	return newDomain;
 }
 
-function direction(ctx, direction) {
-  if (direction == ">") {
-    ctx.fillStyle = "black";
-    ctx.moveTo(motifEnd, motifHeight / 2);
-    ctx.lineTo(motifEnd - arrowWidth, motifTop);
-    ctx.lineTo(motifEnd - arrowWidth, motifBottom);
-    ctx.fill();
-  } else if (direction == "<") {
-    ctx.fillStyle = "black";
-    ctx.moveTo(motifStart, motifHeight / 2);
-    ctx.lineTo(motifStart + arrowWidth, motifTop);
-    ctx.lineTo(motifStart + arrowWidth, motifBottom);
-    ctx.fill();
+// Single directional gene arrow (chevron). Domain bands are clipped to the arrow shape,
+// then a dark outline + a legible outlined label on top. Replaces the old stroked box
+// with a bolted-on solid-black triangle.
+function genePath(ctx, w, dir) {
+  var left = GENE_PAD, right = w - GENE_PAD, top = GENE_TOP, bot = GENE_TOP + GENE_H, mid = GENE_TOP + GENE_H / 2;
+  ctx.beginPath();
+  if (dir == "<") {
+    ctx.moveTo(left + GENE_ARROW, top);
+    ctx.lineTo(right, top);
+    ctx.lineTo(right, bot);
+    ctx.lineTo(left + GENE_ARROW, bot);
+    ctx.lineTo(left, mid);
+  } else {
+    ctx.moveTo(left, top);
+    ctx.lineTo(right - GENE_ARROW, top);
+    ctx.lineTo(right, mid);
+    ctx.lineTo(right - GENE_ARROW, bot);
+    ctx.lineTo(left, bot);
   }
+  ctx.closePath();
 }
 
-function domainBox(ctx) {
-  ctx.strokeRect(domainStart, motifTop, domainWidth, motifBottom);
+function drawGene(canvas, motif, singleColor) {
+  var ctx = canvas.getContext('2d');
+  var w = canvas.width;
+  ctx.clearRect(0, 0, w, canvas.height);
+  var dir = motif.direction;
+
+  ctx.save();
+  genePath(ctx, w, dir);
+  ctx.clip();
+  var doms = (motif.domains || []).filter(function (d) { return d.name != null; });
+  if (singleColor || doms.length == 0) {
+    ctx.fillStyle = singleColor || "#e9edf2";
+    ctx.fillRect(0, 0, w, canvas.height);
+  } else {
+    var bodyL = GENE_PAD, bodyW = (w - GENE_PAD) - GENE_PAD;
+    var seg = bodyW / doms.length;
+    for (var i = 0; i < doms.length; i++) {
+      ctx.fillStyle = doms[i].color;
+      ctx.fillRect(bodyL + i * seg, GENE_TOP, seg + 1, GENE_H);
+    }
+  }
+  ctx.restore();
+
+  genePath(ctx, w, dir);
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = "#334155";
+  ctx.stroke();
+
+  var tx = (dir == "<") ? GENE_PAD + GENE_ARROW + 6 : GENE_PAD + 8;
+  ctx.font = "600 15px system-ui, -apple-system, Helvetica, Arial, sans-serif";
+  ctx.textBaseline = "middle";
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "rgba(255,255,255,0.9)";
+  ctx.strokeText(motif.geneName, tx, GENE_TOP + GENE_H / 2 + 1);
+  ctx.fillStyle = "#0f172a";
+  ctx.fillText(motif.geneName, tx, GENE_TOP + GENE_H / 2 + 1);
 }
 
 function editGene(motifId, motif, chosenColor) {
-	var canvas = document.getElementById(motifId);
-	var ctx = canvas.getContext('2d');
-	ctx.clearRect(0,0, motifWidth, motifHeight);
-
-	domainBox(ctx);
-	direction(ctx, motif.direction);	
-
-  ctx.font = "24px Helvetica";
-  ctx.fillStyle = chosenColor;
-  ctx.fillRect(domainStart, domainTop, domainEnd-arrowWidth-domainTop, domainHeight);
-  ctx.fillStyle = "#000";
-  ctx.fillText(motif.geneName, 26, 31, domainWidth);
+  drawGene(document.getElementById(motifId), motif, chosenColor);
 }
 
 function editMotif(motifId, motif) {
-	var canvas = document.getElementById(motifId);
-	var ctx = canvas.getContext('2d');
-	ctx.clearRect(0,0, motifWidth, motifHeight);
-
-	let motifName = motifId;
-	domainBox(ctx);
-	direction(ctx, motif.direction);	
-
-  var domainLength = domainWidth/motif.domains.length	
-	var domainId = 0;
-	for (let domain of motif.domains) {
-		if (domain.name != null) {
-			let start = domainId * domainLength;
-			let end = 20;
-  
-			ctx.fillStyle = domain.color;
-  		ctx.fillRect(start + domainStart, domainTop, domainLength, domainHeight);
-
-			domainId += 1;
-		}
-	}
-  ctx.font = "24px Helvetica";
-  ctx.fillStyle = "#000";
-  ctx.fillText(motif.geneName, 26, 31, domainWidth);
+  drawGene(document.getElementById(motifId), motif);
 }
 
 function onClickReverse() {
@@ -362,8 +379,9 @@ class MotifDivNode extends DivNode {
     const motifName = [this.sequenceName,this.geneName];
 
     this.canvas.height = motifHeight;
-    this.canvas.width = motifWidth;	
+    this.canvas.width = motifWidth;
     this.canvas.id = this.motifName;
+    this.canvas.className = "gc-gene";
 
   
     this.fullId = [sequenceId, this.motifId];
@@ -405,30 +423,26 @@ class MotifDivNode extends DivNode {
     });
 
     this.div.id = this.motifName + 'div';
+    this.div.className = "gc-motif";
     this.div.style.order = this.order;
-    this.div.appendChild(this.canvas);	
+    this.div.appendChild(this.canvas);
 
-    domainBox(this.context);
-    direction(this.context, this.motif.direction);	
-    this.domainLength = domainWidth/(this.motif.domains.length);
     var domainId = 0;
     var domainList = this.motif.geneName + " domains:\n";
     for (let domain of this.motif.domains) {
       if (domain.name != null) {
-        let newDomain = addDomain(this.context, domain, this.motifName, sequenceId, this.motifId, domainId, this.domainLength);
+        let newDomain = registerDomain(domain, sequenceId, this.motifId, domainId);
         domainId += 1;
         domainList += '\t' + newDomain.name + '\n';
       }
     }
 
-    if (domainId == 0) { 
+    if (domainId == 0) {
       domainList += '\tnone';
     }
-   
+
     this.div.title = domainList;
-    this.context.font = "24px Helvetica";
-    this.context.fillStyle = "#000";
-    this.context.fillText(motif.geneName, 26, 31, domainWidth);
+    drawGene(this.canvas, this.motif);
     this.div.style.width="500";
     sequence.appendChild(this.div);
 	}
@@ -441,15 +455,14 @@ class EmptyDivNode extends DivNode {
     this.order = order;
     this.maxOrder = maxOrder;
     this.div.style.order=order;
-    this.div.style.width="250px";
-    this.div.style.display="flex";
-    this.div.style.alignItems="center";
-    this.div.style.justifyContent="center";
+    this.div.className = "gc-navgroup";
     var motifDivs = sequence.childNodes;
 
     this.leftButton = document.createElement("input");
     this.leftButton.type = "button";
+    this.leftButton.className = "gc-navbtn";
     this.leftButton.value = "←";
+    this.leftButton.title = "Move spacer left";
     this.leftButton.addEventListener('click', ()=>{
       this.moveLeft();
     });
@@ -457,7 +470,9 @@ class EmptyDivNode extends DivNode {
 
     this.delDivButton = document.createElement("input");
     this.delDivButton.type = "button";
-    this.delDivButton.value = "-";
+    this.delDivButton.className = "gc-navbtn";
+    this.delDivButton.value = "−";
+    this.delDivButton.title = "Remove spacer";
     this.delDivButton.addEventListener('click', ()=>{
       this.div.remove();
     });
@@ -465,7 +480,9 @@ class EmptyDivNode extends DivNode {
 
     this.addDivButton = document.createElement("input");
     this.addDivButton.type = "button";
+    this.addDivButton.className = "gc-navbtn";
     this.addDivButton.value = "+";
+    this.addDivButton.title = "Add spacer";
     this.addDivButton.addEventListener('click', ()=>{
       let newNode = new EmptyDivNode(sequence, parseInt(this.div.style.order), this.maxOrder)
     });
@@ -473,7 +490,9 @@ class EmptyDivNode extends DivNode {
 
     this.rightButton = document.createElement("input");
     this.rightButton.type = "button";
+    this.rightButton.className = "gc-navbtn";
     this.rightButton.value = "→";
+    this.rightButton.title = "Move spacer right";
     this.rightButton.addEventListener('click', ()=>{
       this.moveRight();
     });

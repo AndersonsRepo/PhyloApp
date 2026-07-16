@@ -120,7 +120,7 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 1rem 0; }
   max-width: 1180px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  overflow: hidden;
+  overflow: visible;            /* was hidden — it clipped the Graph Outputs dropdown at the card edge */
   min-height: 100px;
   height: auto;
   width: calc(100% - 40px);
@@ -134,6 +134,7 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 1rem 0; }
   background: var(--surface-2);
   padding: 0 12px;
   gap: 2px;
+  border-radius: var(--radius) var(--radius) 0 0;  /* keep rounded top now that the card is overflow:visible */
 }
 .nav-tabs .nav-link, .nav-tabs .nav-item > .nav-link {
   border: 0;
@@ -155,8 +156,12 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 1rem 0; }
   border: 1px solid var(--border); border-radius: var(--radius-sm);
   box-shadow: var(--shadow-md); padding: 6px;
 }
-.dropdown-item { border-radius: 6px; font-weight: 500; padding: 8px 12px; }
-.dropdown-item:hover { background: var(--accent-soft); color: var(--accent-deep); }
+.dropdown-menu { z-index: 1050; border-radius: var(--radius-sm); }
+.dropdown-item { border-radius: 6px; font-weight: 500; padding: 8px 12px; color: var(--text); }
+.dropdown-item:hover, .dropdown-item:focus,
+.dropdown-item.active, .dropdown-item:active {
+  background: var(--accent-soft); color: var(--accent-deep);   /* was leaving a black active/focus block */
+}
 
 .tab-content { padding: 26px; }
 
@@ -360,3 +365,107 @@ input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px;
   .datsetdata1 { padding: 24px; }
   .divtabcontent { width: calc(100% - 20px); margin: 16px auto; }
 }
+
+/* ============================================================================
+   Genomic Context display — modern UI/UX pass (2026)
+   Design cues drawn from clinker/clustermap.js + gggenomes (genes-as-arrows on a
+   per-row track, name on the left, a genomic axis line) and JBrowse 2 (clean
+   track chrome, segmented controls, hover affordances). Light readout surface
+   preserved so the canvas gene arrows stay legible.
+   ========================================================================== */
+
+/* --- panel header ("Phylogenetic Data Visualization") -------------------- */
+#demo {
+  text-align: center;
+  background:
+    radial-gradient(900px 150px at 50% -30px, var(--accent-soft) 0%, transparent 72%),
+    var(--surface);
+}
+#demo h1 { font-size: 1.55rem; margin-bottom: 2px; }
+#demo h2 {
+  font-size: .96rem; font-weight: 500; color: var(--muted);
+  margin: 0 0 18px; letter-spacing: 0;
+}
+#demo button { margin: 4px 5px; }
+#demo button:first-of-type {            /* Download and Compare Motifs = primary */
+  background: var(--accent); color: #fff; border-color: transparent;
+  box-shadow: var(--shadow-accent);
+}
+#demo button:first-of-type:hover { background: var(--accent-deep); color: #fff; transform: translateY(-1px); }
+
+/* --- track viewport ------------------------------------------------------- */
+#mainDiv { background: var(--surface-2); padding: 10px 8px; }
+#sequenceTable { border: 0; background: transparent; }
+#sequenceTable td { border: 0; padding: 7px 8px; vertical-align: middle; }
+#sequenceTable tr { transition: background .15s ease; }
+#sequenceTable tr:hover td { background: transparent; }
+#sequenceTable tr:hover { background: rgba(14,179,151,.05); }
+
+/* genes sit on a faint genomic axis line (shows through the gaps) */
+.sequence, .reverseSequence {
+  gap: 4px; align-items: center;
+  background: linear-gradient(to bottom,
+    transparent calc(50% - 1px), var(--border-strong) calc(50% - 1px),
+    var(--border-strong) calc(50% + 1px), transparent calc(50% + 1px));
+}
+
+/* --- per-row options (accession + toggles) ------------------------------- */
+.gc-options { min-width: 172px; }
+.gc-accession {
+  font-family: var(--mono); font-size: .9rem; font-weight: 700;
+  color: var(--text); margin: 0 0 8px; letter-spacing: -.01em;
+}
+.gc-toggles { display: flex; gap: 8px; flex-wrap: wrap; }
+.gc-toggle {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: .78rem; color: var(--muted); font-weight: 500;
+  padding: 4px 11px 4px 8px; border: 1px solid var(--border);
+  border-radius: 999px; background: var(--surface);
+  cursor: pointer; user-select: none; transition: border-color .15s ease, color .15s ease;
+}
+.gc-toggle:hover { border-color: var(--border-strong); color: var(--text); }
+.gc-toggle input { margin: 0; }
+
+/* --- segmented reorder control (← − + →) --------------------------------- */
+.gc-navgroup {
+  display: inline-flex; align-items: center; margin: 0 14px;
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  overflow: hidden; background: var(--surface); box-shadow: var(--shadow-sm);
+}
+.gc-navbtn {
+  border: 0; border-right: 1px solid var(--border);
+  background: transparent; color: var(--muted);
+  width: 30px; height: 30px; font-size: 15px; line-height: 1;
+  cursor: pointer; transition: background .12s ease, color .12s ease;
+}
+.gc-navbtn:last-child { border-right: 0; }
+.gc-navbtn:hover { background: var(--accent-soft); color: var(--accent-deep); }
+.gc-navbtn:active { background: #cfefe7; }
+
+/* --- gene arrows: hover lift (JBrowse-style affordance) ------------------- */
+.gc-motif { transition: transform .12s ease, filter .12s ease; }
+.gc-gene { cursor: pointer; border-radius: 0; display: block; }
+.gc-motif:hover { transform: translateY(-2px); filter: drop-shadow(0 4px 8px rgba(16,32,58,.18)); z-index: 2; }
+
+/* --- legends (Genes + Domains) as chip lists ----------------------------- */
+#geneLegend, #legend { border: 0; background: transparent; }
+#geneLegend td, #legend td { border: 0; padding: 5px 8px; vertical-align: middle; }
+#geneLegend tr, #legend tr { transition: background .12s ease; }
+#geneLegend tr:hover, #legend tr:hover { background: var(--surface-2); }
+#geneLegend input[type="color"], #legend input[type="color"] {
+  -webkit-appearance: none; appearance: none;
+  width: 26px; height: 20px; padding: 0; cursor: pointer;
+  border: 1px solid var(--border-strong); border-radius: 5px; background: transparent;
+}
+#geneLegend input[type="color"]::-webkit-color-swatch-wrapper,
+#legend input[type="color"]::-webkit-color-swatch-wrapper { padding: 2px; }
+#geneLegend input[type="color"]::-webkit-color-swatch,
+#legend input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 3px; }
+
+/* --- custom scrollbar for the horizontal track --------------------------- */
+#mainDiv::-webkit-scrollbar { height: 10px; }
+#mainDiv::-webkit-scrollbar-track { background: transparent; }
+#mainDiv::-webkit-scrollbar-thumb {
+  background: var(--border-strong); border-radius: 999px; border: 2px solid var(--surface-2);
+}
+#mainDiv::-webkit-scrollbar-thumb:hover { background: var(--muted); }

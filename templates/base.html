@@ -14,18 +14,9 @@
   <div class="header"><img class="logo" src="../static/images/orthologo.png" alt="Ortholog Finding Tool"></div>
 
 
-  <nav class="navbar navbar-expand navbar-dark bg-dark"> <a class="navbar-brand" href="#">Phylo App</a>
-    <div class="collapse navbar-collapse" id="navbarSupportedContent1">
-      <ul class="nav nav-bar mr-auto">
-        <li class="nav-link active"> <a class="nav-link" href="#">Home <span class="sr-only">(current)</span></a> </li>
-        <li class="nav-link"> <a class="nav-link" href="#">Examples</a> </li>
-
-      </ul>
-      <form class="form-inline my-2 my-lg-0">
-        <input class="form-control mr-sm-2" type="search" placeholder="Search" aria-label="Search">
-        <button class="submitbtn" type="submit">Search</button>
-      </form>
-    </div>
+  <!-- ponytail: stripped dead Home/Examples (href="#") + unwired Search form — 2022 scaffolding
+       that never did anything. Real navigation is the Inputs/Database/Graph Outputs tabs below. -->
+  <nav class="navbar navbar-expand navbar-dark bg-dark"> <a class="navbar-brand" href="/">Phylo App</a>
   </nav>
 
       {% block content %}

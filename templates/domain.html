@@ -1,19 +1,13 @@
 {% extends 'records.html' %}
 {% block domain %}
     <script src="../static/domain.js"></script>
-<div id="demo">
-</div>
-<table id="sequenceTable">
-	<thead>
-		<tr>
-			<th>Delete</th>
-			<th>Sequence</th>
-			<th>Domain</th>
-		</tr>
-	</thead>
-</table>
-<script>src=sequenceData({{ domainData | tojson }})</script>
+    <div id="demo">
+      <h1>Domain Architecture</h1>
+      <h2>Protein domains &amp; annotated features, drawn to scale &mdash; one row per ortholog.</h2>
+    </div>
+    <div id="mainDiv"><table id="sequenceTable"></table></div>
+    <div style="overflow:hidden; margin-top:22px;">
+      <div style="float:left;"><h2>Domains</h2><table id="legend"></table></div>
+    </div>
+    <script>sequenceData({{ domainData | tojson }})</script>
 {% endblock %}
-
- 
-                                                                 
